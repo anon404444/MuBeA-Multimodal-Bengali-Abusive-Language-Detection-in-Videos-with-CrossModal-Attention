@@ -6,8 +6,9 @@ MuBeA is a multimodal Bengali abusive-language classifier that combines text, vi
 
 - `train.py` — split the dataset, train the model, save the best checkpoint, and optionally evaluate it.
 - `evaluate.py` — evaluate a saved checkpoint.
+- `evaluate_vision_model.py` — evaluate a Hugging Face large vision-language model on video-frame/text pairs.
 - `analysis.py` — generate precision-recall and t-SNE plots, or regenerate plots from saved analysis data.
-- `dataset.py`, `utils.py`, `model.py`, `additional_modules.py`, and `iteration.py` — shared dataset, preprocessing, model, and training code.
+- `dataset.py`, `utils.py`, `model.py`, `additional_modules.py`, `iteration.py`, and `vision_data.py` — shared dataset, preprocessing, model, and training code.
 - `BALD.csv` — example dataset manifest. The media assets are downloaded separately.
 
 ## Requirements and installation
@@ -81,3 +82,29 @@ python analysis.py --load_saved \
 ```
 
 The t-SNE embedding analysis uses the classifier logits as a proxy representation, matching the notebook implementation. Plots are saved as PNG files; add `--show` to display them interactively.
+
+## Evaluate a large vision-language model
+
+The standalone evaluator uses the middle frame of each video together with the Bengali text. It supports Transformers-compatible vision-language model IDs or local model directories. By default it evaluates the deterministic 10% held-out split; use `--split all` to evaluate every row.
+
+```bash
+python evaluate_vision_model.py \
+	--data-csv BALD.csv \
+	--video-dir /path/to/videos \
+	--model-name unsloth/Llama-3.2-11B-Vision-Instruct \
+	--load-in-4bit \
+	--output-dir ./vision_evaluation
+```
+
+For LoRA weights saved from the vision fine-tuning notebook, pass the base model and adapter directory:
+
+```bash
+python evaluate_vision_model.py \
+	--data-csv BALD.csv \
+	--video-dir /path/to/videos \
+	--model-name unsloth/Llama-3.2-11B-Vision-Instruct \
+	--adapter-path ./abusive_classification_model \
+	--load-in-4bit
+```
+
+The 11B model is intended for a supported NVIDIA CUDA GPU. Four-bit loading requires a CUDA-enabled PyTorch setup and `bitsandbytes` (`python -m pip install bitsandbytes`); do not use `--load-in-4bit` on macOS/CPU. Alternatively, omit that option and select a smaller compatible model or provide enough memory for the chosen model. Evaluation writes per-row predictions/errors to `vision_predictions.csv` and aggregate metrics (accuracy, abusive-class precision/recall/F1, confusion matrix, and coverage) to `vision_metrics.json`. Unparseable model responses are marked `Unclear`, not silently assigned a class. Use `python evaluate_vision_model.py --help` for all options.
